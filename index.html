@@ -45,10 +45,14 @@ pre{background:var(--code);border-radius:14px;padding:12px;margin:0;white-space:
 .cv svg{display:block;width:100%;max-width:340px;height:auto;margin:10px auto 0;border:1px solid var(--line);border-radius:14px;background:var(--card)}
 .cv .cap{font-size:12px;color:var(--mute);text-align:center;margin-top:4px}
 input.f,select.f{width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;margin:4px 0 12px}
+.mask{position:fixed;inset:0;background:rgba(40,30,25,.55);display:flex;align-items:center;justify-content:center;z-index:50;padding:12px}.mask .card{max-width:380px;width:100%}
+table.t{width:100%;border-collapse:collapse;font-size:14px}table.t th,table.t td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}table.t th{color:var(--mute);font-weight:600}
+.who{color:var(--mute);font-size:13px;margin:0 6px}.msg{color:var(--pink-d);min-height:1.4em;margin:4px 0}
 ul.l{padding-left:18px;color:var(--mute)}.pin{margin-bottom:16px}.desc{white-space:pre-wrap}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/skulpt/1.2.0/skulpt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/skulpt/1.2.0/skulpt-stdlib.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
 <header><div class="logo">🍰 Python<span>小學堂</span></div><div class="tabs" id="tabs"></div></header>
@@ -68,9 +72,11 @@ const U=()=>STG[si].u[ui],key=()=>si+"-"+ui+"-"+ti;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const norm=s=>s.split("\n").map(l=>l.replace(/\s+$/,"")).join("\n").replace(/^\n+|\n+$/g,"");
 
-function nav(){$("#tabs").innerHTML=Object.entries(ROLES).map(([k,v])=>`<button class="${k==role?"on":""}" onclick="setRole('${k}')">${v}</button>`).join("");}
-function setRole(r){role=r;view=r=="student"?"home":r;render();}
-function render(){nav();$("#app").innerHTML=role=="student"?student():role=="teacher"?teacher():admin();}
+function allowed(){return me?(me.role=="admin"?["student","teacher","admin"]:me.role=="teacher"?["student","teacher"]:["student"]):["student"];}
+function nav(){$("#tabs").innerHTML=allowed().map(k=>`<button class="${k==role?"on":""}" onclick="setRole('${k}')">${ROLES[k]}</button>`).join("")+(me?`<span class="who">${esc(me.name||"使用者")}</span><button onclick="logout()">登出</button>`:`<button onclick="authUI('login')">登入／註冊</button>`);}
+function setRole(r){if(!allowed().includes(r))return;role=r;view=r=="student"?"home":r;render();}
+let me=null,myAsg=[],T={loaded:false,students:[],progress:[],asg:[]},A={loaded:false,users:[],bank:[]},sbMsg="";
+function render(){nav();let h=role=="student"?student():role=="teacher"?teacher():admin();if(role=="student"&&view=="home")h=h.replace('</p><div class="grid">',"</p>"+asgCard()+'<div class="grid">');$("#app").innerHTML=h;}
 function go(v){view=v;render();window.scrollTo(0,0);}
 function openStage(i){si=i;go("stage");}
 function openQuiz(u){ui=u;qs=prep(U().m);qi=0;sel=[];done=false;score=0;wrong=[];fin=false;go("quiz");}
@@ -112,7 +118,7 @@ function quiz(){
 }
 function pick(i){if(done)return;if(!qs[qi].multi){sel=[i];submitQ();}else{sel=sel.includes(i)?sel.filter(x=>x!=i):[...sel,i];render();}}
 function submitQ(){if(!sel.length)return;const q=qs[qi];done=true;if(sel.slice().sort((a,b)=>a-b).join()==q.a.join())score++;else wrong.push(q);render();}
-function nextQ(){if(qi<qs.length-1){qi++;sel=[];done=false;}else{fin=true;const k=si+"-"+ui;if(!qbest[k]||score>qbest[k][0])qbest[k]=[score,qs.length];}render();}
+function nextQ(){if(qi<qs.length-1){qi++;sel=[];done=false;}else{fin=true;const k=si+"-"+ui;if(!qbest[k]||score>qbest[k][0])qbest[k]=[score,qs.length];saveProgress(k);}render();}
 
 /* ---------- 繪圖（turtle 模擬畫布） ---------- */
 function svgDraw(ops){
@@ -257,7 +263,7 @@ async function runWeb(p,src,k){
  if(!results)res='<div class="exp">⚠️ 預覽頁面沒有回應，可能是程式有無窮迴圈或語法錯誤。請修改後再按一次「執行並檢查」。</div>';
  else{
   const n=results.filter(r=>r.ok).length,ok=n==results.length&&!miss.length;
-  if(ok)solved[k]=true;
+  if(ok){solved[k]=true;saveProgress(k.split("-").slice(0,2).join("-"));}
   res=`<span class="tag ${ok?"mint":"peach"}">${ok?"🎉 全部通過！（"+n+"/"+results.length+" 項檢查）":"通過 "+n+"/"+results.length+" 項檢查"}</span><div class="exp">${results.map(r=>(r.ok?"✅ ":"❌ ")+esc(r.d)+(r.err?"（"+esc(r.err)+"）":"")).join("\n")}${miss.length?"\n📝 "+miss.map(esc).join("\n📝 "):""}</div>`;
  }
  runs[k]={pv:doc,res,cv:"",ex:""};
@@ -280,7 +286,7 @@ async function runCode(){
   if(!r.err&&norm(r.graded)==norm(p.tests[t].o))pass++;else if(!fail)fail={t,r};
  }
  const n=p.tests.length,ok=pass==n&&!miss.length;
- if(ok)solved[k]=true;
+ if(ok){solved[k]=true;saveProgress(k.split("-").slice(0,2).join("-"));}
  const term=">>> python main.py\n"+esc(first.shown)+(first.err?"\n"+esc(first.err):"");
  let res="";
  if(fatal)res=`<div class="exp">⚠️ ${esc(fail.r.err)}\n請檢查網路連線後重新整理頁面再試一次。</div>`;
@@ -298,13 +304,6 @@ async function runCode(){
 }
 
 /* ---------- 老師 / 後台 ---------- */
-function teacher(){
- const opts=STG.flatMap(s=>s.u.map((u,b)=>u.soon?null:`${s.n}・單元 ${b+1}｜${u.n}`).filter(Boolean));
- return `<h2>老師工作台</h2><p class="sub">新增題目、管理學生，並把單元（選擇題＋程式應用題）派發給班級。</p><div class="grid">
- <div class="card"><h3>派發單元</h3><label>單元</label><select class="f" id="tc">${opts.map(o=>`<option>${esc(o)}</option>`).join("")}</select><label>對象</label><select class="f" id="tt"><option>三年二班</option><option>三年三班</option><option>學生：小美</option></select><button class="btn" onclick="assigned.push({c:$('#tc').value,to:$('#tt').value});render()">派發</button></div>
- <div class="card"><h3>已派發</h3><ul class="l">${assigned.map(a=>`<li>${esc(a.c)} → ${esc(a.to)}</li>`).join("")}</ul></div>
- <div class="card"><h3>學生作答狀況（範例）</h3><p class="sub">小美 ・ 選擇題 86% ・ 程式題 5/6</p><p class="sub">小明 ・ 選擇題 62% ・ 程式題 2/6</p><span class="tag cream">示範資料</span></div></div>`;
-}
 const PROMPT=`你是 Python 教學設計師。請為下列單元產出 JSON：
 階段：{stage}　單元：{unit}　難度：{level}
 輸出：{
@@ -318,14 +317,113 @@ const PROMPT=`你是 Python 教學設計師。請為下列單元產出 JSON：
 }
 程式題必須能用「固定輸入／事先放好的檔案／模擬事件 + 輸出」自動驗證，
 隨機與時間相關題目請先固定 random.seed 與「現在時間」，只回傳 JSON。`;
-function admin(){
- return `<h2>後台管理</h2><p class="sub">管理老師帳號、全站題庫與單元，並使用 AI 快速出題。</p><div class="grid">
- <div class="card"><h3>✨ AI 輔助出題</h3><label>階段</label><select class="f" id="as">${STG.map(s=>`<option>${esc(s.n)}</option>`).join("")}</select><label>單元名稱</label><input class="f" id="at" value="迴圈進階"><label>難度</label><select class="f" id="al"><option>入門</option><option>中階</option><option>挑戰</option></select><button class="btn" onclick="mock()">產生（Mock）</button></div>
- <div class="card"><h3>Prompt 模板</h3><pre>${esc(PROMPT)}</pre></div></div>
- ${gen?`<h2>產出結果</h2><div class="card"><pre>${esc(JSON.stringify(gen,null,2))}</pre><p><button class="btn ghost">加入題庫</button></p></div>`:""}`;
-}
 function mock(){const t=$("#at").value;gen={stage:$("#as").value,unit:t,core:"（AI 產出的核心語法）",tip:"（AI 產出的卡關提醒）",mcq_note:"實際會產出 10–20 題",mcq:[{q:`下列何者最能描述「${t}」？`,options:["A","B","C","D"],answer:1,explanation:"（AI 解析）"}],coding_note:"實際會產出 5–10 題，由簡單到困難",coding:[{title:`${t} 小試`,level:1,description:"（題目說明）",starter:"",tests:[{inputs:[],expected_output:"Hi"}],hint:'print("Hi")',solution:'print("Hi")'}]};render();}
+/* ---------- Supabase：登入、進度、老師、後台 ---------- */
+const SB_URL="https://pnloyjcgdenvdqoxcrqk.supabase.co",SB_KEY="sb_publishable_W4oiJIxssmRtDkBapOxqGg__VySoELr";
+let sb=null;try{if(typeof supabase!=="undefined")sb=supabase.createClient(SB_URL,SB_KEY);}catch(_){}
+const unitKeys=()=>STG.flatMap((s,a)=>s.u.map((u,b)=>u.soon?null:{key:a+"-"+b,label:`${s.n}・單元 ${b+1}｜${u.n}`}).filter(Boolean));
+const unitLabel=k=>{const x=unitKeys().find(u=>u.key==k);return x?x.label:k;};
+function authUI(mode,msg){
+ if(!sb){alert("無法連線到登入服務（可能是網路或擋廣告外掛），請重新整理後再試。");return;}
+ const reg=mode=="register";
+ document.body.insertAdjacentHTML("beforeend",`<div class="mask" id="mask"><div class="card"><h3>${reg?"註冊":"登入"}</h3>
+ <label>電子郵件</label><input class="f" id="ae" type="email" autocomplete="email">
+ <label>密碼（至少 6 碼）</label><input class="f" id="ap" type="password" autocomplete="${reg?"new-password":"current-password"}">
+ ${reg?`<label>姓名（顯示給老師看）</label><input class="f" id="an"><label>班級（例如：三年二班）</label><input class="f" id="ac">`:""}
+ <div class="msg" id="am">${esc(msg||"")}</div>
+ <button class="btn" onclick="${reg?"doRegister()":"doLogin()"}">${reg?"建立帳號":"登入"}</button>
+ <button class="btn ghost" onclick="$('#mask').remove();authUI('${reg?"login":"register"}')">${reg?"我已有帳號":"還沒有帳號？註冊"}</button>
+ <button class="btn ghost" onclick="$('#mask').remove()">取消</button></div></div>`);
+}
+const amsg=t=>{const e=$("#am");if(e)e.textContent=t;};
+async function doLogin(){
+ const {data,error}=await sb.auth.signInWithPassword({email:$("#ae").value.trim(),password:$("#ap").value});
+ if(error)return amsg(error.message.includes("Invalid")?"帳號或密碼不正確":error.message.includes("confirm")?"請先到信箱點擊驗證連結":error.message);
+ $("#mask").remove();await afterLogin(data.user);
+}
+async function doRegister(){
+ const name=$("#an").value.trim(),cls=$("#ac").value.trim();
+ if(!name)return amsg("請填寫姓名");
+ const {data,error}=await sb.auth.signUp({email:$("#ae").value.trim(),password:$("#ap").value,options:{data:{name,class_name:cls}}});
+ if(error)return amsg(error.message);
+ if(!data.session){$("#mask").remove();authUI("login","已寄出驗證信，請先到信箱點擊連結，再回來登入。");return;}
+ $("#mask").remove();await afterLogin(data.user);
+}
+async function logout(){await sb.auth.signOut();me=null;myAsg=[];T.loaded=false;A.loaded=false;role="student";view="home";render();}
+async function afterLogin(user){
+ let r=await sb.from("profiles").select("*").eq("id",user.id).maybeSingle();
+ if(!r.data){await new Promise(x=>setTimeout(x,800));r=await sb.from("profiles").select("*").eq("id",user.id).maybeSingle();}
+ if(!r.data){alert("找不到個人資料，請確認已在 Supabase 執行建立資料表的 SQL。");return;}
+ me=r.data;
+ const p=await sb.from("progress").select("*").eq("user_id",me.id);
+ (p.data||[]).forEach(x=>{if(x.mcq_total>0)qbest[x.unit_key]=[x.mcq_score,x.mcq_total];(x.coding_solved||[]).forEach(j=>solved[x.unit_key+"-"+j]=true);});
+ const a=await sb.from("assignments").select("*").order("created_at",{ascending:false});
+ myAsg=(a.data||[]).filter(x=>x.class_name==me.class_name);
+ T.loaded=false;A.loaded=false;view="home";render();
+}
+async function saveProgress(k){
+ if(!sb||!me)return;
+ const u=STG[+k.split("-")[0]].u[+k.split("-")[1]],b=qbest[k];
+ const row={user_id:me.id,unit_key:k,mcq_score:b?b[0]:0,mcq_total:b?b[1]:0,coding_solved:u.p.map((_,j)=>solved[k+"-"+j]?j:-1).filter(j=>j>=0),updated_at:new Date().toISOString()};
+ const {error}=await sb.from("progress").upsert(row,{onConflict:"user_id,unit_key"});
+ if(error)console.warn("進度儲存失敗",error.message);
+}
+function asgCard(){
+ if(!me)return `<div class="card pin"><p class="sub">👋 目前是訪客模式，作答紀錄只會留在這個瀏覽器。<button class="btn ghost" onclick="authUI('login')">登入／註冊</button> 後就能保存進度、接收老師派發的單元。</p></div>`;
+ if(!myAsg.length)return `<div class="card pin"><p class="sub">✅ 已登入：${esc(me.name)}${me.class_name?"（"+esc(me.class_name)+"）":""}。老師派發的單元會顯示在這裡。</p></div>`;
+ return `<div class="card pin"><h3>📌 老師派發的單元</h3>${myAsg.map(a=>{const [x,y]=a.unit_key.split("-");return `<p class="sub">${esc(a.unit_label)}<br><button class="btn" onclick="si=${+x};openQuiz(${+y})">選擇題</button><button class="btn ghost" onclick="si=${+x};openCode(${+y})">程式應用</button></p>`}).join("")}</div>`;
+}
+async function loadT(){
+ const [s,p,a]=await Promise.all([sb.from("profiles").select("*").eq("role","student").order("class_name"),sb.from("progress").select("*"),sb.from("assignments").select("*").order("created_at",{ascending:false})]);
+ T={loaded:true,students:s.data||[],progress:p.data||[],asg:a.data||[],err:s.error||p.error||a.error};render();
+}
+function teacher(){
+ if(!me)return `<div class="card"><h3>老師工作台</h3><p class="sub">請先以老師帳號登入。</p><button class="btn" onclick="authUI('login')">登入</button></div>`;
+ if(!T.loaded){loadT();return `<p class="sub">載入中…</p>`;}
+ if(T.err)return `<div class="card"><p class="sub">讀取失敗：${esc(T.err.message)}</p></div>`;
+ const classes=[...new Set(T.students.map(s=>s.class_name).filter(Boolean))];
+ const rows=T.students.map(s=>{const ps=T.progress.filter(p=>p.user_id==s.id),sc=ps.reduce((a,p)=>a+p.mcq_score,0),tt=ps.reduce((a,p)=>a+p.mcq_total,0),cd=ps.reduce((a,p)=>a+(p.coding_solved||[]).length,0);return `<tr><td>${esc(s.name)}</td><td>${esc(s.class_name||"—")}</td><td>${ps.filter(p=>p.mcq_total>0).length}</td><td>${tt?Math.round(sc/tt*100)+"%":"—"}</td><td>${cd}</td></tr>`;}).join("");
+ return `<h2>老師工作台</h2><p class="sub">看到的是學生帳號的真實作答紀錄；單元可派發給班級，學生登入後會在首頁看到。</p><div class="grid">
+ <div class="card"><h3>派發單元</h3><label>單元</label><select class="f" id="tc">${unitKeys().map(u=>`<option value="${u.key}">${esc(u.label)}</option>`).join("")}</select><label>班級</label><input class="f" id="tt" list="cls" placeholder="例如：三年二班"><datalist id="cls">${classes.map(c=>`<option value="${esc(c)}">`).join("")}</datalist><div class="msg" id="tm"></div><button class="btn" onclick="assignNow()">派發</button></div>
+ <div class="card"><h3>已派發</h3><ul class="l">${T.asg.map(a=>`<li>${esc(a.unit_label)} → ${esc(a.class_name)} <button class="btn ghost" onclick="delAsg(${a.id})">刪除</button></li>`).join("")||"<li>尚未派發</li>"}</ul></div></div>
+ <div class="card" style="margin-top:16px;overflow-x:auto"><h3>學生作答狀況（${T.students.length} 位）</h3><table class="t"><tr><th>姓名</th><th>班級</th><th>已做選擇題單元</th><th>選擇題累計正確率（各單元最佳）</th><th>程式題完成數</th></tr>${rows||'<tr><td colspan="5">還沒有學生註冊</td></tr>'}</table><button class="btn ghost" onclick="T.loaded=false;render()">重新整理</button></div>`;
+}
+async function assignNow(){
+ const key=$("#tc").value,cls=$("#tt").value.trim();if(!cls){$("#tm").textContent="請填寫班級";return;}
+ const {error}=await sb.from("assignments").insert({unit_key:key,unit_label:unitLabel(key),class_name:cls,created_by:me.id});
+ if(error){$("#tm").textContent=error.message;return;}T.loaded=false;render();
+}
+async function delAsg(id){await sb.from("assignments").delete().eq("id",id);T.loaded=false;render();}
+async function loadA(){
+ const [u,b]=await Promise.all([sb.from("profiles").select("*").order("created_at"),sb.from("question_bank").select("*").order("created_at",{ascending:false})]);
+ A={loaded:true,users:u.data||[],bank:b.data||[],err:u.error||b.error};render();
+}
+function admin(){
+ if(!me||me.role!="admin")return `<div class="card"><p class="sub">需要管理員帳號。</p></div>`;
+ if(!A.loaded){loadA();return `<p class="sub">載入中…</p>`;}
+ if(A.err)return `<div class="card"><p class="sub">讀取失敗：${esc(A.err.message)}</p></div>`;
+ return `<h2>後台管理</h2><p class="sub">管理帳號身分與題庫。</p><div class="grid">
+ <div class="card" style="grid-column:1/-1;overflow-x:auto"><h3>帳號與身分（${A.users.length}）</h3><table class="t"><tr><th>姓名</th><th>班級</th><th>身分</th></tr>${A.users.map(u=>`<tr><td>${esc(u.name)}</td><td>${esc(u.class_name||"—")}</td><td><select class="f" style="margin:0" onchange="setUserRole('${u.id}',this.value)">${["student","teacher","admin"].map(r=>`<option value="${r}" ${u.role==r?"selected":""}>${ROLES[r]}</option>`).join("")}</select></td></tr>`).join("")}</table></div>
+ <div class="card"><h3>📥 匯入題庫</h3><p class="sub">貼上由 Claude 出題並驗證過的 JSON（格式見右側 Prompt 模板）。</p><label>階段</label><input class="f" id="bs"><label>單元名稱</label><input class="f" id="bu"><label>JSON</label><textarea class="ed" id="bj" style="height:160px" placeholder='{"core":"...","mcq":[...],"coding":[...]}'></textarea><div class="msg" id="bm"></div><button class="btn" onclick="importBank()">加入題庫</button></div>
+ <div class="card"><h3>Prompt 模板</h3><pre>${esc(PROMPT)}</pre></div>
+ <div class="card" style="grid-column:1/-1"><h3>題庫（${A.bank.length}）</h3><ul class="l">${A.bank.map(b=>`<li>${esc(b.stage||"")}・${esc(b.unit_name||"")}（${new Date(b.created_at).toLocaleDateString()}）<button class="btn ghost" onclick="delBank(${b.id})">刪除</button></li>`).join("")||"<li>尚無資料</li>"}</ul><p class="sub">題庫目前只負責保存；要讓學生端出現這些題目，下一步再串接。</p></div></div>`;
+}
+async function setUserRole(id,r){const {error}=await sb.from("profiles").update({role:r}).eq("id",id);if(error)alert(error.message);A.loaded=false;render();}
+async function importBank(){
+ let j;try{j=JSON.parse($("#bj").value);}catch(e){$("#bm").textContent="JSON 格式錯誤："+e.message;return;}
+ if(!Array.isArray(j.mcq)||!Array.isArray(j.coding)){$("#bm").textContent="需要 mcq 與 coding 兩個陣列";return;}
+ const {error}=await sb.from("question_bank").insert({stage:$("#bs").value.trim(),unit_name:$("#bu").value.trim(),payload:j,created_by:me.id});
+ if(error){$("#bm").textContent=error.message;return;}A.loaded=false;render();
+}
+async function delBank(id){await sb.from("question_bank").delete().eq("id",id);A.loaded=false;render();}
+async function initAuth(){
+ if(!sb)return;
+ const {data}=await sb.auth.getSession();
+ if(data.session)await afterLogin(data.session.user);
+}
+
 render();
+initAuth();
 </script>
 </body>
 </html>
