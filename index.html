@@ -79,14 +79,17 @@ let me=null,myAsg=[],T={loaded:false,students:[],progress:[],asg:[]},A={loaded:f
 function render(){nav();let h=role=="student"?student():role=="teacher"?teacher():admin();if(role=="student"&&view=="home")h=h.replace('</p><div class="grid">',"</p>"+asgCard()+'<div class="grid">');$("#app").innerHTML=h;}
 function go(v){view=v;render();window.scrollTo(0,0);}
 function needLogin(){if(sb&&!me){authUI("login","請先登入才能開始練習。");return true;}return false;}
-function openStage(i){if(needLogin())return;si=i;go("stage");}
-function openQuiz(u){if(needLogin())return;ui=u;qs=prep(U().m);qi=0;sel=[];done=false;score=0;wrong=[];fin=false;go("quiz");}
-function openCode(u){if(needLogin())return;ui=u;ti=0;go("code");}
+const restricted=()=>!!(sb&&me&&me.role=="student");
+const isMine=(x,y)=>myAsg.some(a=>a.unit_key==x+"-"+y);
+function openStage(i){if(needLogin()||restricted())return;si=i;go("stage");}
+function openQuiz(u){if(needLogin())return;if(restricted()&&!isMine(si,u))return;ui=u;qs=prep(U().m);qi=0;sel=[];done=false;score=0;wrong=[];fin=false;go("quiz");}
+function openCode(u){if(needLogin())return;if(restricted()&&!isMine(si,u))return;ui=u;ti=0;go("code");}
 
 function student(){
  if(view=="quiz")return quiz();
  if(view=="code")return codeView();
  if(view=="stage")return stageView();
+ if(restricted())return `<h2>早安，${esc(me.name||"同學")} ☕</h2><p class="sub">這裡只會顯示老師派發給你的單元，老師派發後就能開始練習。</p>${asgCard()}`;
  return `<h2>早安，同學 ☕</h2><p class="sub">選一個階段，每個階段分成多個單元，每個單元都有選擇題與手打程式的應用練習。</p><div class="grid">${STG.map((s,i)=>{const ok=s.u.filter(u=>!u.soon),m=ok.reduce((a,u)=>a+u.m.length,0),p=ok.reduce((a,u)=>a+u.p.length,0);return `<div class="card stage" onclick="openStage(${i})"><div class="n">${s.i}</div><h3>階段 ${i+1}・${esc(s.n)}</h3><p class="sub">${esc(s.d)}</p><span class="tag ${s.c}">${s.u.length} 個單元</span>${ok.length<s.u.length?`<span class="tag peach">已完成 ${ok.length}/${s.u.length}</span>`:""}<span class="tag cream">選擇題 ${m} 題</span><span class="tag mint">程式題 ${p} 題</span>${s.wip?'<span class="tag peach">題庫建置中</span>':""}</div>`}).join("")}</div>`;
 }
 const PYOK=true; // 架站後改為 true，開放階段 2 程式題
