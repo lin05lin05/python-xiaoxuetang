@@ -55,7 +55,7 @@ ul.l{padding-left:18px;color:var(--mute)}.pin{margin-bottom:16px}.desc{white-spa
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
-<header><div class="logo">🍰 Python<span>小學堂</span></div><div class="tabs" id="tabs"></div></header>
+<header><div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap"><div class="logo">🍰 Python<span>小學堂</span></div><div id="whoami" style="font-size:14px;color:var(--pink-d);font-weight:600"></div></div><div class="tabs" id="tabs"></div></header>
 <main id="app"></main>
 <script>
 const ROLES={student:"學生",teacher:"老師",admin:"後台管理員"};
@@ -73,7 +73,7 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",
 const norm=s=>s.split("\n").map(l=>l.replace(/\s+$/,"")).join("\n").replace(/^\n+|\n+$/g,"");
 
 function allowed(){return me?(me.role=="admin"?["student","teacher","admin"]:me.role=="teacher"?["student","teacher"]:["student"]):["student"];}
-function nav(){$("#tabs").innerHTML=allowed().map(k=>`<button class="${k==role?"on":""}" onclick="setRole('${k}')">${ROLES[k]}</button>`).join("")+(me?`<button onclick="logout()">登出</button>`:`<button onclick="authUI('login')">登入</button>`);}
+function nav(){var w=$("#whoami");if(w)w.textContent=me?("👤 "+(me.name||"使用者")+(me.role=="student"&&me.class_name?"｜"+me.class_name:"")):"";$("#tabs").innerHTML=allowed().map(k=>`<button class="${k==role?"on":""}" onclick="setRole('${k}')">${ROLES[k]}</button>`).join("")+(me?`<button onclick="logout()">登出</button>`:`<button onclick="authUI('login')">登入</button>`);}
 function setRole(r){if(!allowed().includes(r))return;role=r;view=r=="student"?"home":r;render();}
 let me=null,myAsg=[],T={loaded:false,students:[],progress:[],asg:[]},A={loaded:false,users:[],bank:[]},sbMsg="";
 function render(){nav();let h=role=="student"?student():role=="teacher"?teacher():admin();if(role=="student"&&view=="home")h=h.replace('</p><div class="grid">',"</p>"+asgCard()+'<div class="grid">');$("#app").innerHTML=h;}
@@ -393,7 +393,7 @@ function showRes(id,res){
 async function createFromForm(role,prefix){
  const out=$("#"+prefix+"r");if(out)out.innerHTML='<p class="sub">⏳ 處理中…</p>';
  try{
-  const u={username:$("#"+prefix+"u").value.trim(),password:$("#"+prefix+"p").value,name:$("#"+prefix+"n").value.trim(),class_name:$("#"+prefix+"c").value.trim(),role};
+  const u={username:$("#"+prefix+"u").value.trim(),password:$("#"+prefix+"p").value,name:$("#"+prefix+"n").value.trim(),class_name:($("#"+prefix+"c")?$("#"+prefix+"c").value.trim():""),role};
   if(!u.username||!u.password){showRes(prefix+"r",{error:"請填寫帳號與密碼"});return;}
   const res=await callFn({users:[u]});showRes(prefix+"r",res);
   if(!res.error){T.loaded=false;A.loaded=false;}
@@ -413,7 +413,7 @@ async function resetPw(id,name){
  const res=await callFn({action:"reset",user_id:id,password:pw});
  alert(res.error?res.error:"已重設密碼。");
 }
-const createCard=(role,label,prefix)=>`<div class="card"><h3>➕ 新增${label}帳號</h3><label>帳號（英數字，或完整信箱）</label><input class="f" id="${prefix}u"><label>密碼（至少 6 碼）</label><input class="f" id="${prefix}p"><label>姓名</label><input class="f" id="${prefix}n"><label>班級</label><input class="f" id="${prefix}c" placeholder="例如：三年二班"><button class="btn" onclick="createFromForm('${role}','${prefix}')">建立</button><div id="${prefix}r"></div>
+const createCard=(role,label,prefix)=>`<div class="card"><h3>➕ 新增${label}帳號</h3><label>帳號（英數字，或完整信箱）</label><input class="f" id="${prefix}u"><label>密碼（至少 6 碼）</label><input class="f" id="${prefix}p"><label>姓名</label><input class="f" id="${prefix}n">${role=="teacher"?"":`<label>班級</label><input class="f" id="${prefix}c" placeholder="例如：三年二班">`}<button class="btn" onclick="createFromForm('${role}','${prefix}')">建立</button><div id="${prefix}r"></div>
 <h3 style="margin-top:18px">一次新增多位</h3><p class="sub">每行一位：帳號,密碼,姓名,班級（班級可省略）。可直接從 Excel 複製貼上。</p><label>預設班級</label><input class="f" id="${prefix}bc" placeholder="例如：三年二班"><textarea class="ed" id="${prefix}b" style="height:130px" placeholder="s01,abc123,王小明&#10;s02,abc456,李小美"></textarea><button class="btn" onclick="createBulk('${role}','${prefix}')">批次建立</button><div id="${prefix}br"></div></div>`;
 async function loadT(){
  const [s,p,a]=await Promise.all([sb.from("profiles").select("*").eq("role","student").order("class_name"),sb.from("progress").select("*"),sb.from("assignments").select("*").order("created_at",{ascending:false})]);
