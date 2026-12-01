@@ -390,13 +390,14 @@ function showRes(id,res){
  if(res.error){e.innerHTML=`<div class="msg">${esc(res.error)}</div>`;return;}
  e.innerHTML=`<ul class="l">${(res.results||[]).map(x=>`<li>${x.ok?"✅":"❌"} ${esc(x.username)}${x.ok?"":"：失敗－"+esc(x.error)}</li>`).join("")}</ul>`;
 }
+async function refreshLists(){try{await loadT();if(me&&me.role=="admin")await loadA();}catch(e){}}
 async function createFromForm(role,prefix){
  const out=$("#"+prefix+"r");if(out)out.innerHTML='<p class="sub">⏳ 處理中…</p>';
  try{
   const u={username:$("#"+prefix+"u").value.trim(),password:$("#"+prefix+"p").value,name:$("#"+prefix+"n").value.trim(),class_name:($("#"+prefix+"c")?$("#"+prefix+"c").value.trim():""),role};
   if(!u.username||!u.password){showRes(prefix+"r",{error:"請填寫帳號與密碼"});return;}
-  const res=await callFn({users:[u]});showRes(prefix+"r",res);
-  if(!res.error){T.loaded=false;A.loaded=false;}
+  const res=await callFn({users:[u]});
+  if(!res.error){await refreshLists();}showRes(prefix+"r",res);
  }catch(e){showRes(prefix+"r",{error:"發生錯誤："+(e&&e.message||e)});}
 }
 async function createBulk(role,prefix){
@@ -404,8 +405,8 @@ async function createBulk(role,prefix){
  try{
   const users=parseLines($("#"+prefix+"b").value,$("#"+prefix+"bc").value.trim(),role);
   if(!users.length){showRes(prefix+"br",{error:"請先貼上帳號資料"});return;}
-  const res=await callFn({users});showRes(prefix+"br",res);
-  if(!res.error){T.loaded=false;A.loaded=false;}
+  const res=await callFn({users});
+  if(!res.error){await refreshLists();}showRes(prefix+"br",res);
  }catch(e){showRes(prefix+"br",{error:"發生錯誤："+(e&&e.message||e)});}
 }
 async function resetPw(id,name){
