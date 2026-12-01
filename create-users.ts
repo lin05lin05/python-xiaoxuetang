@@ -35,6 +35,17 @@ Deno.serve(async (req) => {
     return error ? json({ error: error.message }, 400) : json({ ok: true });
   }
 
+  // 2b. 刪除帳號（連同作答紀錄一起刪除）
+  if (body.action === "delete") {
+    if (!body.user_id) return json({ error: "缺少使用者" }, 400);
+    if (body.user_id === auth.user.id) return json({ error: "不能刪除自己的帳號" }, 400);
+    const { data: target } = await admin.from("profiles").select("role").eq("id", body.user_id).single();
+    if (!target) return json({ error: "找不到使用者" }, 404);
+    if (me.role === "teacher" && target.role !== "student") return json({ error: "老師只能刪除學生帳號" }, 403);
+    const { error } = await admin.auth.admin.deleteUser(body.user_id);
+    return error ? json({ error: error.message }, 400) : json({ ok: true });
+  }
+
   // 3. 建立帳號（可一次多位）
   const users = Array.isArray(body.users) ? body.users.slice(0, 100) : [];
   if (!users.length) return json({ error: "沒有要建立的帳號" }, 400);
