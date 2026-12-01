@@ -32,8 +32,34 @@ Deno.serve(async (req) => {
     if (!target) return json({ error: "找不到使用者" }, 404);
     if (me.role === "teacher" && target.role !== "student") return json({ error: "老師只能重設學生的密碼" }, 403);
     const { error } = await admin.auth.admin.updateUserById(body.user_id, { password: body.password });
-    if (!error) await admin.from("credentials").update({ password: body.password }).eq("user_id", body.user_id);
+    if (!error) {
+      const { data: ud } = await admin.auth.admin.getUserById(body.user_id);
+      const email = ud?.user?.email ?? "";
+      const username = email.endsWith("@xiaoxuetang.app") ? email.split("@")[0] : email;
+      await admin.from("credentials").upsert({ user_id: body.user_id, username, password: body.password });
+    }
     return error ? json({ error: error.message }, 400) : json({ ok: true });
+  }
+
+  // 2a. 一次重設多位（整班同一組密碼），並記錄密碼
+  if (body.action === "reset_many") {
+    const ids: string[] = Array.isArray(body.user_ids) ? body.user_ids.slice(0, 200) : [];
+    const pw = String(body.password ?? "");
+    if (!ids.length) return json({ error: "沒有選到學生" }, 400);
+    if (pw.length < 6) return json({ error: "密碼至少 6 碼" }, 400);
+    const results: any[] = [];
+    for (const id of ids) {
+      const { data: target } = await admin.from("profiles").select("role,name").eq("id", id).single();
+      if (!target) { results.push({ username: id, ok: false, error: "找不到使用者" }); continue; }
+      if (me.role === "teacher" && target.role !== "student") { results.push({ username: target.name, ok: false, error: "老師只能重設學生" }); continue; }
+      const { data: ud, error } = await admin.auth.admin.updateUserById(id, { password: pw });
+      if (error || !ud?.user) { results.push({ username: target.name, ok: false, error: error?.message ?? "失敗" }); continue; }
+      const email = ud.user.email ?? "";
+      const username = email.endsWith("@xiaoxuetang.app") ? email.split("@")[0] : email;
+      await admin.from("credentials").upsert({ user_id: id, username, password: pw });
+      results.push({ username, ok: true });
+    }
+    return json({ results });
   }
 
   // 2b. 刪除帳號（連同作答紀錄一起刪除）

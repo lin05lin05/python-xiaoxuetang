@@ -55,7 +55,7 @@ ul.l{padding-left:18px;color:var(--mute)}.pin{margin-bottom:16px}.desc{white-spa
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
-<header><div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap"><div class="logo">🍰 Python<span>小學堂</span><small style="font-size:11px;font-weight:400;color:#999;margin-left:6px">v12</small></div><div id="whoami" title="版本 2026-12-01 v12" style="font-size:14px;color:var(--pink-d);font-weight:600"></div></div><div class="tabs" id="tabs"></div></header>
+<header><div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap"><div class="logo">🍰 Python<span>小學堂</span><small style="font-size:11px;font-weight:400;color:#999;margin-left:6px">v13</small></div><div id="whoami" title="版本 2026-12-01 v13" style="font-size:14px;color:var(--pink-d);font-weight:600"></div></div><div class="tabs" id="tabs"></div></header>
 <main id="app"></main>
 <script>
 const ROLES={student:"學生",teacher:"老師",admin:"後台管理員"};
@@ -441,6 +441,22 @@ async function quickCreate(prefix){
   o.innerHTML=`<p class="sub">✅ 成功 ${ok.length} 位${bad.length?"，❌ 失敗 "+bad.length+" 位：":""}${bad.map(x=>esc(x.username)+"（"+esc(x.error)+"）").join("、")}</p>${ok.length?`<label>帳號清單（可複製發給學生）</label><textarea class="ed" style="height:140px" readonly onclick="this.select()">${ok.map(u=>u+"\t"+pw).join("\n")}</textarea>`:""}`;
  }catch(e){out.innerHTML='<div class="msg">發生錯誤：'+esc(e&&e.message||String(e))+'</div>';}
 }
+async function resetMany(prefix){
+ const out=$("#"+prefix+"xr"),cls=$("#"+prefix+"xc").value,pw=$("#"+prefix+"xp").value;
+ const list=(prefix=="t"?T.students:(A.users||[]).filter(u=>u.role=="student")).filter(x=>cls=="*"||(x.class_name||"")==cls);
+ if(!list.length){out.innerHTML='<div class="msg">請先選擇班級</div>';return;}
+ if(pw.length<6){out.innerHTML='<div class="msg">密碼至少 6 碼</div>';return;}
+ if(!confirm("確定要把「"+(cls=="*"?"全部學生":cls)+"」共 "+list.length+" 位學生的密碼，全部改成同一組新密碼嗎？"))return;
+ out.innerHTML='<p class="sub">⏳ 處理中…</p>';
+ try{
+  const res=await callFn({action:"reset_many",user_ids:list.map(x=>x.id),password:pw});
+  if(res.error){showRes(prefix+"xr",res);return;}
+  await refreshLists();
+  const ok=(res.results||[]).filter(x=>x.ok).length,bad=(res.results||[]).filter(x=>!x.ok);
+  const o=$("#"+prefix+"xr");if(o)o.innerHTML=`<p class="sub">✅ 已重設 ${ok} 位${bad.length?"，❌ 失敗 "+bad.length+" 位："+bad.map(x=>esc(x.username)+"（"+esc(x.error)+"）").join("、"):""}。新密碼已顯示在學生列表。</p>`;
+ }catch(e){out.innerHTML='<div class="msg">發生錯誤：'+esc(e&&e.message||String(e))+'</div>';}
+}
+const resetManyCard=(prefix,students)=>{const cl=[...new Set(students.map(s=>s.class_name||"").filter(Boolean))];return `<div class="card"><h3>🔑 整班重設密碼</h3><p class="sub">一次把整個班級的學生改成同一組新密碼；改完後，列表就會顯示這些學生的密碼（舊帳號原本看不到密碼，這樣可以補上）。</p><label>班級</label><select class="f" id="${prefix}xc"><option value="">請選擇…</option>${cl.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join("")}<option value="*">全部學生</option></select><label>新密碼（至少 6 碼）</label><input class="f" id="${prefix}xp"><button class="btn" onclick="resetMany('${prefix}')">整班重設</button><div id="${prefix}xr"></div></div>`;};
 const quickCard=prefix=>`<div class="card"><h3>⚡ 快速建立整班學生</h3><p class="sub">帳號＝前綴＋編號（例：前綴 class3a、人數 30 → class3a1 ～ class3a30），全班密碼相同。</p><label>班級</label><input class="f" id="${prefix}qc" placeholder="例如：三年二班"><label>人數</label><input class="f" id="${prefix}qn" type="number" min="1" max="100" placeholder="例如：30"><label>帳號前綴（英文小寫或數字）</label><input class="f" id="${prefix}qu" placeholder="例如：class3a"><label>統一密碼（至少 6 碼）</label><input class="f" id="${prefix}qp"><label>起始編號</label><input class="f" id="${prefix}qs" type="number" min="1" value="1"><label>姓名前綴（可不填，預設用班級；姓名會是「前綴＋編號＋號」）</label><input class="f" id="${prefix}qm" placeholder="例如：二班"><button class="btn" onclick="quickCreate('${prefix}')">建立整班</button><div id="${prefix}qr"></div></div>`;
 const createCard=(role,label,prefix)=>`<div class="card"><h3>➕ 新增${label}帳號</h3><label>帳號（英數字，或完整信箱）</label><input class="f" id="${prefix}u"><label>密碼（至少 6 碼）</label><input class="f" id="${prefix}p"><label>姓名</label><input class="f" id="${prefix}n">${role=="teacher"?"":`<label>班級</label><input class="f" id="${prefix}c" placeholder="例如：三年二班">`}<button class="btn" onclick="createFromForm('${role}','${prefix}')">建立</button><div id="${prefix}r"></div></div>`;
 async function loadT(){
@@ -457,6 +473,7 @@ function teacher(){
  return `<h2>老師工作台</h2><p class="sub">看到的是學生帳號的真實作答紀錄；單元可派發給班級，學生登入後會在首頁看到。</p><div class="grid">
  <div class="card"><h3>派發單元</h3><label>單元</label><select class="f" id="tc">${unitKeys().map(u=>`<option value="${u.key}">${esc(u.label)}</option>`).join("")}</select><label>派發對象</label><select class="f" id="tt"><option value="">請選擇班級或學生…</option><optgroup label="整個班級">${classes.map(c=>`<option value="c:${esc(c)}">${esc(c)}（全班）</option>`).join("")}</optgroup><optgroup label="單一學生">${T.students.map(x=>`<option value="s:${x.id}">${esc((x.class_name||"未分班")+"｜"+x.name)}</option>`).join("")}</optgroup></select><div class="msg" id="tm"></div><button class="btn" onclick="assignNow()">派發</button></div>
  ${quickCard("t")}
+ ${resetManyCard("t",T.students)}
  ${createCard("student","學生","ts")}
  <div class="card"><h3>已派發</h3><ul class="l">${T.asg.map(a=>`<li>${esc(a.unit_label)} → ${a.student_id?"👤 "+esc((T.students.find(x=>x.id==a.student_id)||{}).name||"學生"):"🏫 "+esc(a.class_name)+"（全班）"} <button class="btn ghost" onclick="delAsg(${a.id})">刪除</button></li>`).join("")||"<li>尚未派發</li>"}</ul></div></div>
  <div class="card" style="margin-top:16px;overflow-x:auto"><h3>學生作答狀況（${T.students.length} 位）</h3><p class="sub" style="margin:0 0 8px">用選單挑選一位學生，查看他的做題成果：</p><div style="margin-bottom:10px">${stuPicker("")}</div><table class="t"><tr><th>姓名</th><th>班級</th><th>帳號</th><th>密碼</th><th>已做選擇題單元</th><th>選擇題累計正確率（各單元最佳）</th><th>程式題完成數</th><th></th></tr>${rows||'<tr><td colspan="8">還沒有學生帳號，可以在上方新增</td></tr>'}</table><button class="btn ghost" onclick="T.loaded=false;render()">重新整理</button></div>`;
@@ -495,6 +512,7 @@ function admin(){
  <div class="card" style="grid-column:1/-1;overflow-x:auto"><h3>帳號與身分（${A.users.length}）</h3><table class="t"><tr><th>姓名</th><th>班級</th><th>帳號</th><th>密碼</th><th>身分</th><th></th></tr>${A.users.map(u=>`<tr><td>${esc(u.name)}</td><td>${esc(u.class_name||"—")}</td>${credCells(A.cred,u.id)}<td><select class="f" style="margin:0" onchange="setUserRole('${u.id}',this.value)">${["student","teacher","admin"].map(r=>`<option value="${r}" ${u.role==r?"selected":""}>${ROLES[r]}</option>`).join("")}</select></td><td><button class="btn ghost" onclick="resetPw('${u.id}','${esc(u.name)}')">重設密碼</button>${u.id==me.id?"":` <button class="btn ghost" style="color:#b44" onclick="delUser('${u.id}','${esc(u.name)}')">刪除</button>`}</td></tr>`).join("")}</table></div>
  ${createCard("teacher","老師","at")}
  ${quickCard("a")}
+ ${resetManyCard("a",A.users.filter(u=>u.role=="student"))}
  ${createCard("student","學生","as")}
  <div class="card"><h3>📥 匯入題庫</h3><p class="sub">貼上由 Claude 出題並驗證過的 JSON（格式見右側 Prompt 模板）。</p><label>階段</label><input class="f" id="bs"><label>單元名稱</label><input class="f" id="bu"><label>JSON</label><textarea class="ed" id="bj" style="height:160px" placeholder='{"core":"...","mcq":[...],"coding":[...]}'></textarea><div class="msg" id="bm"></div><button class="btn" onclick="importBank()">加入題庫</button></div>
  <div class="card"><h3>Prompt 模板</h3><pre>${esc(PROMPT)}</pre></div>
