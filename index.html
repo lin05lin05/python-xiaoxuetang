@@ -372,8 +372,8 @@ async function saveProgress(k){
 }
 function asgCard(){
  if(!me)return `<div class="card pin"><p class="sub">👋 請先<button class="btn" onclick="authUI('login')">登入</button>（帳號由老師建立），登入後才能開始練習，並保存進度、接收老師派發的單元。</p></div>`;
- if(!myAsg.length)return `<div class="card pin"><p class="sub">✅ 已登入：${esc(me.name)}${me.class_name?"（"+esc(me.class_name)+"）":""}。老師派發的單元會顯示在這裡。</p></div>`;
- return `<div class="card pin"><h3>📌 老師派發的單元</h3>${myAsg.map(a=>{const [x,y]=a.unit_key.split("-");return `<p class="sub">${esc(a.unit_label)}<br><button class="btn" onclick="si=${+x};openQuiz(${+y})">選擇題</button><button class="btn ghost" onclick="si=${+x};openCode(${+y})">程式應用</button></p>`}).join("")}</div>`;
+ const rows=myAsg.length?myAsg.map(a=>{const [x,y]=a.unit_key.split("-");const d=a.created_at?String(a.created_at).slice(0,10):"—";return `<tr><td>${esc(a.unit_label)}</td><td>${d}</td><td><button class="btn" onclick="si=${+x};openQuiz(${+y})">選擇題</button> <button class="btn ghost" onclick="si=${+x};openCode(${+y})">程式應用</button></td></tr>`}).join(""):`<tr><td colspan="3" style="text-align:center;color:var(--muted,#999)">老師尚未派發任務，派發後會顯示在這裡</td></tr>`;
+ return `<div class="card pin" style="overflow-x:auto"><h3>📌 我的任務表（${myAsg.length}）</h3><table class="t"><tr><th>單元</th><th>派發日</th><th>開始練習</th></tr>${rows}</table></div>`;
 }
 
 function parseLines(txt,defCls,role){
