@@ -32,6 +32,7 @@ Deno.serve(async (req) => {
     if (!target) return json({ error: "找不到使用者" }, 404);
     if (me.role === "teacher" && target.role !== "student") return json({ error: "老師只能重設學生的密碼" }, 403);
     const { error } = await admin.auth.admin.updateUserById(body.user_id, { password: body.password });
+    if (!error) await admin.from("credentials").update({ password: body.password }).eq("user_id", body.user_id);
     return error ? json({ error: error.message }, 400) : json({ ok: true });
   }
 
@@ -66,6 +67,8 @@ Deno.serve(async (req) => {
     if (error || !data?.user) { fail(error?.message.includes("already") ? "這個帳號已經存在" : (error?.message ?? "建立失敗")); continue; }
     // 資料庫觸發器會先建立「學生」的個人資料；需要時再升級身分
     if (role !== "student") await admin.from("profiles").update({ role }).eq("id", data.user.id);
+    // 記錄帳號與密碼，讓老師／管理員可在列表查看（只有老師與管理員讀得到）
+    await admin.from("credentials").upsert({ user_id: data.user.id, username, password: String(u.password) });
     results.push({ username, ok: true });
   }
   return json({ results });
