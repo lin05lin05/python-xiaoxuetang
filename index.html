@@ -73,7 +73,7 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",
 const norm=s=>s.split("\n").map(l=>l.replace(/\s+$/,"")).join("\n").replace(/^\n+|\n+$/g,"");
 
 function allowed(){return me?(me.role=="admin"?["student","teacher","admin"]:me.role=="teacher"?["student","teacher"]:["student"]):["student"];}
-function nav(){$("#tabs").innerHTML=allowed().map(k=>`<button class="${k==role?"on":""}" onclick="setRole('${k}')">${ROLES[k]}</button>`).join("")+(me?`<span class="who">${esc(me.name||"使用者")}</span><button onclick="logout()">登出</button>`:`<button onclick="authUI('login')">登入</button>`);}
+function nav(){$("#tabs").innerHTML=allowed().map(k=>`<button class="${k==role?"on":""}" onclick="setRole('${k}')">${ROLES[k]}</button>`).join("")+(me?`<button onclick="logout()">登出</button>`:`<button onclick="authUI('login')">登入</button>`);}
 function setRole(r){if(!allowed().includes(r))return;role=r;view=r=="student"?"home":r;render();}
 let me=null,myAsg=[],T={loaded:false,students:[],progress:[],asg:[]},A={loaded:false,users:[],bank:[]},sbMsg="";
 function render(){nav();let h=role=="student"?student():role=="teacher"?teacher():admin();if(role=="student"&&view=="home")h=h.replace('</p><div class="grid">',"</p>"+asgCard()+'<div class="grid">');$("#app").innerHTML=h;}
