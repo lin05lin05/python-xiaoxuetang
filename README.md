@@ -55,3 +55,19 @@
 ### 注意
 - 網站裡的 Supabase 金鑰是「publishable（可公開）」金鑰，放在網頁中是正常的；資料安全靠資料庫的權限規則（RLS），不要把 secret / service_role 金鑰放進任何檔案。
 - 後台的「匯入題庫」目前只負責保存 JSON，尚未讓學生端顯示這些題目。
+
+## 由管理員／老師建立帳號（不用學生自己註冊）
+
+- 管理員可在「後台管理員」頁新增**老師**或**學生**帳號；老師可在「老師」頁新增**學生**帳號，也可以一次貼上整班名單（每行：`帳號,密碼,姓名,班級`）。
+- 學生登入時，帳號欄可以只填帳號（例如 `s01`），不需要真的信箱；系統會自動補成 `s01@xiaoxuetang.app` 當作內部識別。
+- 後台和老師頁的表格都有「重設密碼」按鈕（老師只能重設學生的）。
+
+### 一次性設定：部署 `create-users` 函式
+建立帳號需要 Supabase 的管理權限，這個權限只能放在 Supabase 裡，所以用一個小函式處理。
+1. Supabase 後台左側選 **Edge Functions** → **Deploy a new function** → **Via Editor**。
+2. 函式名稱填 `create-users`（要完全一樣）。
+3. 把 `create-users.ts` 的內容整份貼進編輯器，按 **Deploy function**。
+4. 不需要自己設定任何金鑰，Supabase 會自動提供。
+
+### 建議：關閉公開註冊
+Authentication → **Sign In / Providers** → 關閉 **Allow new users to sign up**。這樣只有管理員／老師建立的帳號能登入；已建立的帳號不受影響。

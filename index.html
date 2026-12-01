@@ -73,12 +73,12 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",
 const norm=s=>s.split("\n").map(l=>l.replace(/\s+$/,"")).join("\n").replace(/^\n+|\n+$/g,"");
 
 function allowed(){return me?(me.role=="admin"?["student","teacher","admin"]:me.role=="teacher"?["student","teacher"]:["student"]):["student"];}
-function nav(){$("#tabs").innerHTML=allowed().map(k=>`<button class="${k==role?"on":""}" onclick="setRole('${k}')">${ROLES[k]}</button>`).join("")+(me?`<span class="who">${esc(me.name||"使用者")}</span><button onclick="logout()">登出</button>`:`<button onclick="authUI('login')">登入／註冊</button>`);}
+function nav(){$("#tabs").innerHTML=allowed().map(k=>`<button class="${k==role?"on":""}" onclick="setRole('${k}')">${ROLES[k]}</button>`).join("")+(me?`<span class="who">${esc(me.name||"使用者")}</span><button onclick="logout()">登出</button>`:`<button onclick="authUI('login')">登入</button>`);}
 function setRole(r){if(!allowed().includes(r))return;role=r;view=r=="student"?"home":r;render();}
 let me=null,myAsg=[],T={loaded:false,students:[],progress:[],asg:[]},A={loaded:false,users:[],bank:[]},sbMsg="";
 function render(){nav();let h=role=="student"?student():role=="teacher"?teacher():admin();if(role=="student"&&view=="home")h=h.replace('</p><div class="grid">',"</p>"+asgCard()+'<div class="grid">');$("#app").innerHTML=h;}
 function go(v){view=v;render();window.scrollTo(0,0);}
-function needLogin(){if(sb&&!me){authUI("login","請先登入或註冊，才能開始練習。");return true;}return false;}
+function needLogin(){if(sb&&!me){authUI("login","請先登入才能開始練習。");return true;}return false;}
 function openStage(i){if(needLogin())return;si=i;go("stage");}
 function openQuiz(u){if(needLogin())return;ui=u;qs=prep(U().m);qi=0;sel=[];done=false;score=0;wrong=[];fin=false;go("quiz");}
 function openCode(u){if(needLogin())return;ui=u;ti=0;go("code");}
@@ -328,17 +328,18 @@ function authUI(mode,msg){
  if(!sb){alert("無法連線到登入服務（可能是網路或擋廣告外掛），請重新整理後再試。");return;}
  const reg=mode=="register";
  document.body.insertAdjacentHTML("beforeend",`<div class="mask" id="mask"><div class="card"><h3>${reg?"註冊":"登入"}</h3>
- <label>電子郵件</label><input class="f" id="ae" type="email" autocomplete="email">
+ <label>${reg?"電子郵件":"帳號或信箱"}</label><input class="f" id="ae" ${reg?'type="email"':'type="text"'} autocomplete="username" autocapitalize="off">
  <label>密碼（至少 6 碼）</label><input class="f" id="ap" type="password" autocomplete="${reg?"new-password":"current-password"}">
  ${reg?`<label>姓名（顯示給老師看）</label><input class="f" id="an"><label>班級（例如：三年二班）</label><input class="f" id="ac">`:""}
  <div class="msg" id="am">${esc(msg||"")}</div>
  <button class="btn" onclick="${reg?"doRegister()":"doLogin()"}">${reg?"建立帳號":"登入"}</button>
- <button class="btn ghost" onclick="$('#mask').remove();authUI('${reg?"login":"register"}')">${reg?"我已有帳號":"還沒有帳號？註冊"}</button>
+ ${reg?`<button class="btn ghost" onclick="$('#mask').remove();authUI('login')">我已有帳號</button>`:""}
  <button class="btn ghost" onclick="$('#mask').remove()">取消</button></div></div>`);
 }
 const amsg=t=>{const e=$("#am");if(e)e.textContent=t;};
 async function doLogin(){
- const {data,error}=await sb.auth.signInWithPassword({email:$("#ae").value.trim(),password:$("#ap").value});
+ const raw=$("#ae").value.trim(),email=raw.includes("@")?raw:raw+"@xiaoxuetang.app";
+ const {data,error}=await sb.auth.signInWithPassword({email,password:$("#ap").value});
  if(error)return amsg(error.message.includes("Invalid")?"帳號或密碼不正確":error.message.includes("confirm")?"請先到信箱點擊驗證連結":error.message);
  $("#mask").remove();await afterLogin(data.user);
 }
@@ -370,10 +371,43 @@ async function saveProgress(k){
  if(error)console.warn("進度儲存失敗",error.message);
 }
 function asgCard(){
- if(!me)return `<div class="card pin"><p class="sub">👋 請先<button class="btn" onclick="authUI('login')">登入</button>或<button class="btn ghost" onclick="authUI('register')">註冊</button>，登入後才能開始練習，並保存進度、接收老師派發的單元。</p></div>`;
+ if(!me)return `<div class="card pin"><p class="sub">👋 請先<button class="btn" onclick="authUI('login')">登入</button>（帳號由老師建立），登入後才能開始練習，並保存進度、接收老師派發的單元。</p></div>`;
  if(!myAsg.length)return `<div class="card pin"><p class="sub">✅ 已登入：${esc(me.name)}${me.class_name?"（"+esc(me.class_name)+"）":""}。老師派發的單元會顯示在這裡。</p></div>`;
  return `<div class="card pin"><h3>📌 老師派發的單元</h3>${myAsg.map(a=>{const [x,y]=a.unit_key.split("-");return `<p class="sub">${esc(a.unit_label)}<br><button class="btn" onclick="si=${+x};openQuiz(${+y})">選擇題</button><button class="btn ghost" onclick="si=${+x};openCode(${+y})">程式應用</button></p>`}).join("")}</div>`;
 }
+
+function parseLines(txt,defCls,role){
+ return txt.split(/\n/).map(l=>l.trim()).filter(Boolean).map(l=>{const p=l.split(/[,，\t]/).map(x=>x.trim());return{username:p[0]||"",password:p[1]||"",name:p[2]||p[0]||"",class_name:p[3]||defCls||"",role};});
+}
+async function callFn(body){
+ const r=await sb.functions.invoke("create-users",{body});
+ if(r.error){let m=r.error.message;try{const j=await r.error.context.json();if(j&&j.error)m=j.error;}catch(_){}
+  if(/Failed to send|not found|404/i.test(m))m="找不到 create-users 函式，請確認已在 Supabase 部署（見說明）。";return{error:m};}
+ return r.data;
+}
+function showRes(id,res){
+ const e=$("#"+id);if(!e)return;
+ if(res.error){e.innerHTML=`<div class="msg">${esc(res.error)}</div>`;return;}
+ e.innerHTML=`<ul class="l">${(res.results||[]).map(x=>`<li>${x.ok?"✅":"❌"} ${esc(x.username)}${x.ok?"":"：失敗－"+esc(x.error)}</li>`).join("")}</ul>`;
+}
+async function createFromForm(role,prefix){
+ const u={username:$("#"+prefix+"u").value.trim(),password:$("#"+prefix+"p").value,name:$("#"+prefix+"n").value.trim(),class_name:$("#"+prefix+"c").value.trim(),role};
+ const res=await callFn({users:[u]});showRes(prefix+"r",res);
+ if(!res.error){T.loaded=false;A.loaded=false;}
+}
+async function createBulk(role,prefix){
+ const users=parseLines($("#"+prefix+"b").value,$("#"+prefix+"bc").value.trim(),role);
+ if(!users.length){showRes(prefix+"br",{error:"請先貼上帳號資料"});return;}
+ const res=await callFn({users});showRes(prefix+"br",res);
+ if(!res.error){T.loaded=false;A.loaded=false;}
+}
+async function resetPw(id,name){
+ const pw=prompt("為「"+name+"」設定新密碼（至少 6 碼）：");if(!pw)return;
+ const res=await callFn({action:"reset",user_id:id,password:pw});
+ alert(res.error?res.error:"已重設密碼。");
+}
+const createCard=(role,label,prefix)=>`<div class="card"><h3>➕ 新增${label}帳號</h3><label>帳號（英數字，或完整信箱）</label><input class="f" id="${prefix}u"><label>密碼（至少 6 碼）</label><input class="f" id="${prefix}p"><label>姓名</label><input class="f" id="${prefix}n"><label>班級</label><input class="f" id="${prefix}c" placeholder="例如：三年二班"><button class="btn" onclick="createFromForm('${role}','${prefix}')">建立</button><div id="${prefix}r"></div>
+<h3 style="margin-top:18px">一次新增多位</h3><p class="sub">每行一位：帳號,密碼,姓名,班級（班級可省略）。可直接從 Excel 複製貼上。</p><label>預設班級</label><input class="f" id="${prefix}bc" placeholder="例如：三年二班"><textarea class="ed" id="${prefix}b" style="height:130px" placeholder="s01,abc123,王小明&#10;s02,abc456,李小美"></textarea><button class="btn" onclick="createBulk('${role}','${prefix}')">批次建立</button><div id="${prefix}br"></div></div>`;
 async function loadT(){
  const [s,p,a]=await Promise.all([sb.from("profiles").select("*").eq("role","student").order("class_name"),sb.from("progress").select("*"),sb.from("assignments").select("*").order("created_at",{ascending:false})]);
  T={loaded:true,students:s.data||[],progress:p.data||[],asg:a.data||[],err:s.error||p.error||a.error};render();
@@ -383,11 +417,12 @@ function teacher(){
  if(!T.loaded){loadT();return `<p class="sub">載入中…</p>`;}
  if(T.err)return `<div class="card"><p class="sub">讀取失敗：${esc(T.err.message)}</p></div>`;
  const classes=[...new Set(T.students.map(s=>s.class_name).filter(Boolean))];
- const rows=T.students.map(s=>{const ps=T.progress.filter(p=>p.user_id==s.id),sc=ps.reduce((a,p)=>a+p.mcq_score,0),tt=ps.reduce((a,p)=>a+p.mcq_total,0),cd=ps.reduce((a,p)=>a+(p.coding_solved||[]).length,0);return `<tr><td>${esc(s.name)}</td><td>${esc(s.class_name||"—")}</td><td>${ps.filter(p=>p.mcq_total>0).length}</td><td>${tt?Math.round(sc/tt*100)+"%":"—"}</td><td>${cd}</td></tr>`;}).join("");
+ const rows=T.students.map(s=>{const ps=T.progress.filter(p=>p.user_id==s.id),sc=ps.reduce((a,p)=>a+p.mcq_score,0),tt=ps.reduce((a,p)=>a+p.mcq_total,0),cd=ps.reduce((a,p)=>a+(p.coding_solved||[]).length,0);return `<tr><td>${esc(s.name)}</td><td>${esc(s.class_name||"—")}</td><td>${ps.filter(p=>p.mcq_total>0).length}</td><td>${tt?Math.round(sc/tt*100)+"%":"—"}</td><td>${cd}</td><td><button class="btn ghost" onclick="resetPw('${s.id}','${esc(s.name)}')">重設密碼</button></td></tr>`;}).join("");
  return `<h2>老師工作台</h2><p class="sub">看到的是學生帳號的真實作答紀錄；單元可派發給班級，學生登入後會在首頁看到。</p><div class="grid">
  <div class="card"><h3>派發單元</h3><label>單元</label><select class="f" id="tc">${unitKeys().map(u=>`<option value="${u.key}">${esc(u.label)}</option>`).join("")}</select><label>班級</label><input class="f" id="tt" list="cls" placeholder="例如：三年二班"><datalist id="cls">${classes.map(c=>`<option value="${esc(c)}">`).join("")}</datalist><div class="msg" id="tm"></div><button class="btn" onclick="assignNow()">派發</button></div>
+ ${createCard("student","學生","ts")}
  <div class="card"><h3>已派發</h3><ul class="l">${T.asg.map(a=>`<li>${esc(a.unit_label)} → ${esc(a.class_name)} <button class="btn ghost" onclick="delAsg(${a.id})">刪除</button></li>`).join("")||"<li>尚未派發</li>"}</ul></div></div>
- <div class="card" style="margin-top:16px;overflow-x:auto"><h3>學生作答狀況（${T.students.length} 位）</h3><table class="t"><tr><th>姓名</th><th>班級</th><th>已做選擇題單元</th><th>選擇題累計正確率（各單元最佳）</th><th>程式題完成數</th></tr>${rows||'<tr><td colspan="5">還沒有學生註冊</td></tr>'}</table><button class="btn ghost" onclick="T.loaded=false;render()">重新整理</button></div>`;
+ <div class="card" style="margin-top:16px;overflow-x:auto"><h3>學生作答狀況（${T.students.length} 位）</h3><table class="t"><tr><th>姓名</th><th>班級</th><th>已做選擇題單元</th><th>選擇題累計正確率（各單元最佳）</th><th>程式題完成數</th><th></th></tr>${rows||'<tr><td colspan="6">還沒有學生帳號，可以在上方新增</td></tr>'}</table><button class="btn ghost" onclick="T.loaded=false;render()">重新整理</button></div>`;
 }
 async function assignNow(){
  const key=$("#tc").value,cls=$("#tt").value.trim();if(!cls){$("#tm").textContent="請填寫班級";return;}
@@ -404,7 +439,9 @@ function admin(){
  if(!A.loaded){loadA();return `<p class="sub">載入中…</p>`;}
  if(A.err)return `<div class="card"><p class="sub">讀取失敗：${esc(A.err.message)}</p></div>`;
  return `<h2>後台管理</h2><p class="sub">管理帳號身分與題庫。</p><div class="grid">
- <div class="card" style="grid-column:1/-1;overflow-x:auto"><h3>帳號與身分（${A.users.length}）</h3><table class="t"><tr><th>姓名</th><th>班級</th><th>身分</th></tr>${A.users.map(u=>`<tr><td>${esc(u.name)}</td><td>${esc(u.class_name||"—")}</td><td><select class="f" style="margin:0" onchange="setUserRole('${u.id}',this.value)">${["student","teacher","admin"].map(r=>`<option value="${r}" ${u.role==r?"selected":""}>${ROLES[r]}</option>`).join("")}</select></td></tr>`).join("")}</table></div>
+ <div class="card" style="grid-column:1/-1;overflow-x:auto"><h3>帳號與身分（${A.users.length}）</h3><table class="t"><tr><th>姓名</th><th>班級</th><th>身分</th><th></th></tr>${A.users.map(u=>`<tr><td>${esc(u.name)}</td><td>${esc(u.class_name||"—")}</td><td><select class="f" style="margin:0" onchange="setUserRole('${u.id}',this.value)">${["student","teacher","admin"].map(r=>`<option value="${r}" ${u.role==r?"selected":""}>${ROLES[r]}</option>`).join("")}</select></td><td><button class="btn ghost" onclick="resetPw('${u.id}','${esc(u.name)}')">重設密碼</button></td></tr>`).join("")}</table></div>
+ ${createCard("teacher","老師","at")}
+ ${createCard("student","學生","as")}
  <div class="card"><h3>📥 匯入題庫</h3><p class="sub">貼上由 Claude 出題並驗證過的 JSON（格式見右側 Prompt 模板）。</p><label>階段</label><input class="f" id="bs"><label>單元名稱</label><input class="f" id="bu"><label>JSON</label><textarea class="ed" id="bj" style="height:160px" placeholder='{"core":"...","mcq":[...],"coding":[...]}'></textarea><div class="msg" id="bm"></div><button class="btn" onclick="importBank()">加入題庫</button></div>
  <div class="card"><h3>Prompt 模板</h3><pre>${esc(PROMPT)}</pre></div>
  <div class="card" style="grid-column:1/-1"><h3>題庫（${A.bank.length}）</h3><ul class="l">${A.bank.map(b=>`<li>${esc(b.stage||"")}・${esc(b.unit_name||"")}（${new Date(b.created_at).toLocaleDateString()}）<button class="btn ghost" onclick="delBank(${b.id})">刪除</button></li>`).join("")||"<li>尚無資料</li>"}</ul><p class="sub">題庫目前只負責保存；要讓學生端出現這些題目，下一步再串接。</p></div></div>`;

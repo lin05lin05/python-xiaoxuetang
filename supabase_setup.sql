@@ -115,6 +115,22 @@ drop policy if exists "bank_delete" on public.question_bank;
 create policy "bank_delete" on public.question_bank for delete to authenticated
   using (public.my_role() = 'admin');
 
+
+-- 4.5 授權給「已登入」使用者（新版 Supabase 專案需要明確授權，否則會出現 permission denied 42501）
+grant usage on schema public to authenticated;
+grant select, insert, update, delete
+  on public.profiles, public.progress, public.assignments, public.question_bank
+  to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+grant execute on function public.my_role() to authenticated;
+grant execute on function public.my_class() to authenticated;
+
+-- 補建在建立觸發器之前就註冊的帳號的個人資料
+insert into public.profiles (id, name, class_name, role)
+select id, coalesce(raw_user_meta_data->>'name',''), coalesce(raw_user_meta_data->>'class_name',''), 'student'
+from auth.users
+on conflict (id) do nothing;
+
 -- 5. 設定第一位管理員 ----------------------------------------------------
 -- 先用網站「註冊」建立你自己的帳號，再把下面的 email 換成你的信箱，
 -- 取消註解（刪掉開頭的 --）後單獨執行這一行：
