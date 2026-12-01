@@ -380,7 +380,7 @@ function parseLines(txt,defCls,role){
  return txt.split(/\n/).map(l=>l.trim()).filter(Boolean).map(l=>{const p=l.split(/[,，\t]/).map(x=>x.trim());return{username:p[0]||"",password:p[1]||"",name:p[2]||p[0]||"",class_name:p[3]||defCls||"",role};});
 }
 async function callFn(body){
- const r=await sb.functions.invoke("create-users",{body});
+ let r;try{r=await sb.functions.invoke("create-users",{body});}catch(e){return{error:"呼叫函式失敗："+(e&&e.message||e)};}
  if(r.error){let m=r.error.message;try{const j=await r.error.context.json();if(j&&j.error)m=j.error;}catch(_){}
   if(/Failed to send|not found|404/i.test(m))m="找不到 create-users 函式，請確認已在 Supabase 部署（見說明）。";return{error:m};}
  return r.data;
@@ -391,15 +391,22 @@ function showRes(id,res){
  e.innerHTML=`<ul class="l">${(res.results||[]).map(x=>`<li>${x.ok?"✅":"❌"} ${esc(x.username)}${x.ok?"":"：失敗－"+esc(x.error)}</li>`).join("")}</ul>`;
 }
 async function createFromForm(role,prefix){
- const u={username:$("#"+prefix+"u").value.trim(),password:$("#"+prefix+"p").value,name:$("#"+prefix+"n").value.trim(),class_name:$("#"+prefix+"c").value.trim(),role};
- const res=await callFn({users:[u]});showRes(prefix+"r",res);
- if(!res.error){T.loaded=false;A.loaded=false;}
+ const out=$("#"+prefix+"r");if(out)out.innerHTML='<p class="sub">⏳ 處理中…</p>';
+ try{
+  const u={username:$("#"+prefix+"u").value.trim(),password:$("#"+prefix+"p").value,name:$("#"+prefix+"n").value.trim(),class_name:$("#"+prefix+"c").value.trim(),role};
+  if(!u.username||!u.password){showRes(prefix+"r",{error:"請填寫帳號與密碼"});return;}
+  const res=await callFn({users:[u]});showRes(prefix+"r",res);
+  if(!res.error){T.loaded=false;A.loaded=false;}
+ }catch(e){showRes(prefix+"r",{error:"發生錯誤："+(e&&e.message||e)});}
 }
 async function createBulk(role,prefix){
- const users=parseLines($("#"+prefix+"b").value,$("#"+prefix+"bc").value.trim(),role);
- if(!users.length){showRes(prefix+"br",{error:"請先貼上帳號資料"});return;}
- const res=await callFn({users});showRes(prefix+"br",res);
- if(!res.error){T.loaded=false;A.loaded=false;}
+ const out=$("#"+prefix+"br");if(out)out.innerHTML='<p class="sub">⏳ 處理中…</p>';
+ try{
+  const users=parseLines($("#"+prefix+"b").value,$("#"+prefix+"bc").value.trim(),role);
+  if(!users.length){showRes(prefix+"br",{error:"請先貼上帳號資料"});return;}
+  const res=await callFn({users});showRes(prefix+"br",res);
+  if(!res.error){T.loaded=false;A.loaded=false;}
+ }catch(e){showRes(prefix+"br",{error:"發生錯誤："+(e&&e.message||e)});}
 }
 async function resetPw(id,name){
  const pw=prompt("為「"+name+"」設定新密碼（至少 6 碼）：");if(!pw)return;
