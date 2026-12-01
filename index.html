@@ -81,6 +81,7 @@ function go(v){view=v;render();window.scrollTo(0,0);}
 function needLogin(){if(sb&&!me){authUI("login","請先登入才能開始練習。");return true;}return false;}
 const restricted=()=>!!(sb&&me&&me.role=="student");
 const isMine=(x,y)=>myAsg.some(a=>a.unit_key==x+"-"+y);
+function backTo(){go(restricted()?"home":"stage");}
 function openStage(i){if(needLogin()||restricted())return;si=i;go("stage");}
 function openQuiz(u){if(needLogin())return;if(restricted()&&!isMine(si,u))return;ui=u;qs=prep(U().m);qi=0;sel=[];done=false;score=0;wrong=[];fin=false;go("quiz");}
 function openCode(u){if(needLogin())return;if(restricted()&&!isMine(si,u))return;ui=u;ti=0;go("code");}
@@ -108,12 +109,12 @@ function qhtml(s){const L=s.split("\n");return `<h3>${esc(L[0])}</h3>`+(L.length
 function quiz(){
  const n=qs.length;
  if(fin){
-  return `<button class="btn ghost" onclick="go('stage')">← 返回單元</button><h2>${esc(U().n)}・結果</h2><div class="card"><h3>完成！答對 ${score}/${n}（${Math.round(score/n*100)}%）</h3>
+  return `<button class="btn ghost" onclick="backTo()">${restricted()?"← 返回任務表":"← 返回單元"}</button><h2>${esc(U().n)}・結果</h2><div class="card"><h3>完成！答對 ${score}/${n}（${Math.round(score/n*100)}%）</h3>
   ${wrong.length?`<p class="sub">錯題回顧（${wrong.length} 題）</p>`+wrong.map(w=>`<div class="exp"><b>${esc(w.q.split("\n")[0])}</b>\n正確答案：${w.a.map(i=>esc(w.o[i])).join("、")}\n💡 ${esc(w.e)}</div>`).join(""):'<p class="sub">全部答對，太棒了 🎉</p>'}
-  <p><button class="btn" onclick="openQuiz(ui)">再做一次</button><button class="btn ghost" onclick="go('stage')">返回單元</button></p></div>`;
+  <p><button class="btn" onclick="openQuiz(ui)">再做一次</button><button class="btn ghost" onclick="backTo()">${restricted()?"返回任務表":"返回單元"}</button></p></div>`;
  }
  const q=qs[qi];
- let h=`<button class="btn ghost" onclick="go('stage')">← 返回單元</button><h2>${esc(U().n)}</h2><div class="pg"><i style="width:${Math.round(qi/n*100)}%"></i></div><div class="card"><span class="tag lav">第 ${qi+1}/${n} 題・${q.multi?"多選":"單選"}</span>${qhtml(q.q)}`;
+ let h=`<button class="btn ghost" onclick="backTo()">${restricted()?"← 返回任務表":"← 返回單元"}</button><h2>${esc(U().n)}</h2><div class="pg"><i style="width:${Math.round(qi/n*100)}%"></i></div><div class="card"><span class="tag lav">第 ${qi+1}/${n} 題・${q.multi?"多選":"單選"}</span>${qhtml(q.q)}`;
  q.o.forEach((o,i)=>{let c="opt";if(done)c+=q.a.includes(i)?" ok":sel.includes(i)?" bad":"";else if(sel.includes(i))c+=" sel";h+=`<button class="${c}" onclick="pick(${i})">${esc(o)}</button>`;});
  if(!done&&q.multi)h+=`<button class="btn" onclick="submitQ()">送出答案</button>`;
  if(done)h+=`<div class="exp">💡 ${esc(q.e)}</div><p><button class="btn" onclick="nextQ()">${qi<n-1?"下一題":"看結果"}</button></p>`;
@@ -164,7 +165,7 @@ function codeView(){
  if(p.show)info+=`<div class="exp"><b>預期輸出範例</b><pre>${esc(t0.o)}</pre></div>`;
  if(t0.rd&&t0.rd.length)info+=`<div class="cv"><div class="cap">🎯 目標圖形（測試 1）</div>${svgDraw(t0.rd)}</div>`;
  const r=runs[k]||{},a=aid[k];
- return `<button class="btn ghost" onclick="go('stage')">← 返回單元</button><h2>單元：${esc(u.n)}・程式應用練習</h2>
+ return `<button class="btn ghost" onclick="backTo()">${restricted()?"← 返回任務表":"← 返回單元"}</button><h2>單元：${esc(u.n)}・程式應用練習</h2>
  <div class="card pin"><b>📌 核心語法</b><div class="sub" style="margin:4px 0 8px">${esc(u.core)}</div>${u.tip?`<b>⚠️ 教學卡關提醒</b><div class="sub" style="margin:4px 0 ${u.env?8:0}px">${esc(u.tip)}</div>`:""}${u.env?`<b>🧪 平台說明</b><div class="sub" style="margin:4px 0 0">${esc(u.env)}</div>`:""}</div>
  <div class="lab"><div class="card"><b>題目（由易到難）</b><div id="tl">${tlist()}</div></div>
  <div class="card"><span class="tag ${LVC[p.lv]}">${LV[p.lv]}</span><b> ${ti+1}. ${esc(p.t)}</b><p class="desc sub">${esc(p.d)}</p>${info}
