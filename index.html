@@ -354,7 +354,7 @@ async function logout(){await sb.auth.signOut();me=null;myAsg=[];T.loaded=false;
 async function afterLogin(user){
  let r=await sb.from("profiles").select("*").eq("id",user.id).maybeSingle();
  if(!r.data){await new Promise(x=>setTimeout(x,800));r=await sb.from("profiles").select("*").eq("id",user.id).maybeSingle();}
- if(!r.data){alert("找不到個人資料，請確認已在 Supabase 執行建立資料表的 SQL。");return;}
+ if(!r.data){alert("找不到個人資料。\n\n資料庫回應："+(r.error?r.error.message+"（"+(r.error.code||"")+"）":"沒有錯誤，但 profiles 裡沒有你的資料列")+"\n登入帳號 ID："+user.id);try{await sb.auth.signOut();}catch(_){}return;}
  me=r.data;
  const p=await sb.from("progress").select("*").eq("user_id",me.id);
  (p.data||[]).forEach(x=>{if(x.mcq_total>0)qbest[x.unit_key]=[x.mcq_score,x.mcq_total];(x.coding_solved||[]).forEach(j=>solved[x.unit_key+"-"+j]=true);});
