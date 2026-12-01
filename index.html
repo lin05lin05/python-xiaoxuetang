@@ -78,9 +78,10 @@ function setRole(r){if(!allowed().includes(r))return;role=r;view=r=="student"?"h
 let me=null,myAsg=[],T={loaded:false,students:[],progress:[],asg:[]},A={loaded:false,users:[],bank:[]},sbMsg="";
 function render(){nav();let h=role=="student"?student():role=="teacher"?teacher():admin();if(role=="student"&&view=="home")h=h.replace('</p><div class="grid">',"</p>"+asgCard()+'<div class="grid">');$("#app").innerHTML=h;}
 function go(v){view=v;render();window.scrollTo(0,0);}
-function openStage(i){si=i;go("stage");}
-function openQuiz(u){ui=u;qs=prep(U().m);qi=0;sel=[];done=false;score=0;wrong=[];fin=false;go("quiz");}
-function openCode(u){ui=u;ti=0;go("code");}
+function needLogin(){if(sb&&!me){authUI("login","請先登入或註冊，才能開始練習。");return true;}return false;}
+function openStage(i){if(needLogin())return;si=i;go("stage");}
+function openQuiz(u){if(needLogin())return;ui=u;qs=prep(U().m);qi=0;sel=[];done=false;score=0;wrong=[];fin=false;go("quiz");}
+function openCode(u){if(needLogin())return;ui=u;ti=0;go("code");}
 
 function student(){
  if(view=="quiz")return quiz();
@@ -369,7 +370,7 @@ async function saveProgress(k){
  if(error)console.warn("進度儲存失敗",error.message);
 }
 function asgCard(){
- if(!me)return `<div class="card pin"><p class="sub">👋 目前是訪客模式，作答紀錄只會留在這個瀏覽器。<button class="btn ghost" onclick="authUI('login')">登入／註冊</button> 後就能保存進度、接收老師派發的單元。</p></div>`;
+ if(!me)return `<div class="card pin"><p class="sub">👋 請先<button class="btn" onclick="authUI('login')">登入</button>或<button class="btn ghost" onclick="authUI('register')">註冊</button>，登入後才能開始練習，並保存進度、接收老師派發的單元。</p></div>`;
  if(!myAsg.length)return `<div class="card pin"><p class="sub">✅ 已登入：${esc(me.name)}${me.class_name?"（"+esc(me.class_name)+"）":""}。老師派發的單元會顯示在這裡。</p></div>`;
  return `<div class="card pin"><h3>📌 老師派發的單元</h3>${myAsg.map(a=>{const [x,y]=a.unit_key.split("-");return `<p class="sub">${esc(a.unit_label)}<br><button class="btn" onclick="si=${+x};openQuiz(${+y})">選擇題</button><button class="btn ghost" onclick="si=${+x};openCode(${+y})">程式應用</button></p>`}).join("")}</div>`;
 }
