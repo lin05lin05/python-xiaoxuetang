@@ -55,7 +55,7 @@ ul.l{padding-left:18px;color:var(--mute)}.pin{margin-bottom:16px}.desc{white-spa
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
-<header><div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap"><div class="logo">🍰 Python<span>小學堂</span><small style="font-size:11px;font-weight:400;color:#999;margin-left:6px">v14</small></div><div id="whoami" title="版本 2026-12-01 v14" style="font-size:14px;color:var(--pink-d);font-weight:600"></div></div><div class="tabs" id="tabs"></div></header>
+<header><div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap"><div class="logo">🍰 Python<span>小學堂</span><small style="font-size:11px;font-weight:400;color:#999;margin-left:6px">v16</small></div><div id="whoami" title="版本 2026-12-01 v16" style="font-size:14px;color:var(--pink-d);font-weight:600"></div></div><div class="tabs" id="tabs"></div></header>
 <main id="app"></main>
 <script>
 const ROLES={student:"學生",teacher:"老師",admin:"後台管理員"};
@@ -417,7 +417,7 @@ async function delUser(id,name){
  if(!confirm("確定要刪除「"+name+"」的帳號嗎？\n該帳號的作答紀錄也會一併刪除，且無法復原。"))return;
  const res=await callFn({action:"delete",user_id:id});
  if(res.error){alert(res.error);return;}
- T.detail=null;T.loaded=false;A.loaded=false;render();
+ T.detail=null;A.pick=null;T.loaded=false;A.loaded=false;render();
 }
 async function resetPw(id,name){
  const pw=prompt("為「"+name+"」設定新密碼（至少 6 碼）：");if(!pw)return;
@@ -472,8 +472,8 @@ function teacher(){
  const classes=[...new Set(T.students.map(s=>s.class_name).filter(Boolean))];
  const rows=T.students.map(s=>{const ps=T.progress.filter(p=>p.user_id==s.id),sc=ps.reduce((a,p)=>a+p.mcq_score,0),tt=ps.reduce((a,p)=>a+p.mcq_total,0),cd=ps.reduce((a,p)=>a+(p.coding_solved||[]).length,0);return `<tr><td><a href="#" onclick="T.detail='${s.id}';render();return false" style="color:var(--pink-d);font-weight:600">${esc(s.name)}</a></td><td>${esc(s.class_name||"—")}</td>${credCells(T.cred,s.id)}<td>${ps.filter(p=>p.mcq_total>0).length}</td><td>${tt?Math.round(sc/tt*100)+"%":"—"}</td><td>${cd}</td><td><button class="btn ghost" onclick="resetPw('${s.id}','${esc(s.name)}')">重設密碼</button> <button class="btn ghost" style="color:#b44" onclick="delUser('${s.id}','${esc(s.name)}')">刪除</button></td></tr>`;}).join("");
  return `<h2>老師工作台</h2><p class="sub">看到的是學生帳號的真實作答紀錄；單元可派發給班級，學生登入後會在首頁看到。</p><div class="grid">
+ ${courseCardFn()}
  <div class="card"><h3>派發單元</h3><label>單元</label><select class="f" id="tc">${unitKeys().map(u=>`<option value="${u.key}">${esc(u.label)}</option>`).join("")}</select><label>派發對象</label><select class="f" id="tt"><option value="">請選擇班級或學生…</option><optgroup label="整個班級">${classes.map(c=>`<option value="c:${esc(c)}">${esc(c)}（全班）</option>`).join("")}</optgroup><optgroup label="單一學生">${T.students.map(x=>`<option value="s:${x.id}">${esc((x.class_name||"未分班")+"｜"+x.name)}</option>`).join("")}</optgroup></select><div class="msg" id="tm"></div><button class="btn" onclick="assignNow()">派發</button></div>
- ${courseCard}
  ${quickCard("t")}
  ${resetManyCard("t",T.students)}
  ${createCard("student","學生","ts")}
@@ -493,8 +493,9 @@ function courseView(){
  const cod=u.p.map((p,i)=>`<div class="card" style="margin-bottom:10px"><span class="tag ${LVC[p.lv]}">${LV[p.lv]}</span><b> ${i+1}. ${esc(p.t)}</b><p class="desc sub">${esc(p.d)}</p><div class="exp"><b>起始程式</b><pre>${esc(p.s)}</pre></div><div class="exp">💡 提示：${esc(p.h)}</div><div class="exp"><b>📖 參考解答</b><pre>${esc(p.sol)}</pre></div></div>`).join("");
  return head+`<div class="card"><h3>單元 ${c.u+1}｜${esc(u.n)}</h3><p class="sub">核心觀念：${esc(u.core)}</p>${u.tip?`<p class="sub">⚠️ ${esc(u.tip)}</p>`:""}</div><h3 style="margin:16px 0 8px">📝 選擇題（${u.m.length} 題）</h3>${mcq}<h3 style="margin:16px 0 8px">🧩 程式應用練習（${u.p.length} 題）</h3>${cod}`;
 }
-const courseCard='<div class="card"><h3>📚 課程內容</h3><p class="sub">查看各階段、各單元的觀念、選擇題（含答案與解析）和程式題（含參考解答）。</p><button class="btn" onclick="T.course={s:0,u:0};render()">開啟課程內容</button></div>';
-const stuPicker=cur=>`<select class="f" style="max-width:320px;margin:0 8px 0 0" onchange="T.detail=this.value||null;render()"><option value="">👤 選擇要查看的學生…</option>${T.students.map(x=>`<option value="${x.id}" ${x.id==cur?"selected":""}>${esc((x.class_name||"未分班")+"｜"+x.name)}</option>`).join("")}</select>`;
+const courseCardFn=()=>`<div class="card" style="grid-column:1/-1"><h3>📚 課程內容（點選單元查看題目與解答）</h3>${STG.map((st,i)=>`<p class="sub" style="margin:10px 0 4px"><b>${st.i} 階段 ${i+1}・${esc(st.n)}</b></p><div style="display:flex;gap:6px;flex-wrap:wrap">${st.u.map((u,k)=>u.soon?`<button class="btn ghost" disabled title="規劃中">單元 ${k+1}｜${esc(u.n)}（規劃中）</button>`:`<button class="btn ghost" onclick="T.course={s:${i},u:${k}};render()">單元 ${k+1}｜${esc(u.n)}</button>`).join("")}</div>`).join("")}</div>`;
+const stuPicker=cur=>{const L=role=="admin"?(A.users||[]):T.students,rn={student:"學生",teacher:"老師",admin:"管理員"};return `<select class="f" style="max-width:340px;margin:0 8px 0 0" onchange="pickUser(this.value)"><option value="">👤 ${role=="admin"?"選擇要查看的帳號…":"選擇要查看的學生…"}</option>${L.map(x=>`<option value="${x.id}" ${x.id==cur?"selected":""}>${esc((role=="admin"?(rn[x.role]||"")+"｜":"")+(x.class_name||(x.role=="student"?"未分班":"—"))+"｜"+x.name)}</option>`).join("")}</select>`;};
+function pickUser(v){T.detail=role=="admin"?null:(v||null);A.pick=v||null;render();}
 function studentDetail(st){
  const ps=T.progress.filter(p=>p.user_id==st.id);
  const mine=T.asg.filter(a=>a.student_id?a.student_id==st.id:a.class_name==st.class_name).map(a=>a.unit_key);
@@ -502,7 +503,7 @@ function studentDetail(st){
  const rows=keys.map(k=>{const[x,y]=k.split("-"),u=STG[+x].u[+y],p=ps.find(q=>q.unit_key==k),done=(p&&p.coding_solved||[]).length,pct=p&&p.mcq_total?Math.round(p.mcq_score/p.mcq_total*100)+"%":"—";
   return `<tr><td>${esc(unitLabel(k))}${mine.includes(k)?' <span class="tag lav">已派發</span>':""}</td><td>${p&&p.mcq_total?p.mcq_score+"/"+p.mcq_total+"（"+pct+"）":"尚未作答"}</td><td>${done}/${u.p.length}${done?"（第 "+p.coding_solved.map(j=>j+1).join("、")+" 題）":""}</td><td>${p&&p.updated_at?String(p.updated_at).slice(0,16).replace("T"," "):"—"}</td></tr>`;}).join("");
  const sc=ps.reduce((a,p)=>a+p.mcq_score,0),tt=ps.reduce((a,p)=>a+p.mcq_total,0),cd=ps.reduce((a,p)=>a+(p.coding_solved||[]).length,0);
- return `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px"><button class="btn ghost" onclick="T.detail=null;render()">← 返回學生列表</button>${stuPicker(st.id)}<button class="btn ghost" onclick="resetPw(\'${st.id}\',\'${esc(st.name)}\')">重設密碼</button><button class="btn ghost" style="color:#b44" onclick="delUser(\'${st.id}\',\'${esc(st.name)}\')">🗑 刪除此學生</button></div><h2>${esc(st.name)}${st.class_name?"（"+esc(st.class_name)+"）":""}・做題紀錄</h2><p class="sub">帳號：<b>${(credOf(T.cred,st.id)||{}).username||"—"}</b>｜密碼：<b>${(credOf(T.cred,st.id)||{}).password||"—"}</b></p><p class="sub">選擇題累計正確率 ${tt?Math.round(sc/tt*100)+"%":"—"}｜程式題完成 ${cd} 題｜有紀錄或已派發的單元 ${keys.length} 個</p><div class="card" style="overflow-x:auto"><table class="t"><tr><th>單元</th><th>選擇題最佳成績</th><th>程式題完成</th><th>最後更新</th></tr>${rows||'<tr><td colspan="4">這位學生還沒有做題紀錄</td></tr>'}</table></div>`;
+ return `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px"><button class="btn ghost" onclick="T.detail=null;A.pick=null;render()">← 返回列表</button>${stuPicker(st.id)}<button class="btn ghost" onclick="resetPw(\'${st.id}\',\'${esc(st.name)}\')">重設密碼</button><button class="btn ghost" style="color:#b44" onclick="delUser(\'${st.id}\',\'${esc(st.name)}\')">🗑 刪除此學生</button></div><h2>${esc(st.name)}${st.class_name?"（"+esc(st.class_name)+"）":""}・做題紀錄</h2><p class="sub">帳號：<b>${(credOf(T.cred,st.id)||{}).username||"—"}</b>｜密碼：<b>${(credOf(T.cred,st.id)||{}).password||"—"}</b></p><p class="sub">選擇題累計正確率 ${tt?Math.round(sc/tt*100)+"%":"—"}｜程式題完成 ${cd} 題｜有紀錄或已派發的單元 ${keys.length} 個</p><div class="card" style="overflow-x:auto"><table class="t"><tr><th>單元</th><th>選擇題最佳成績</th><th>程式題完成</th><th>最後更新</th></tr>${rows||'<tr><td colspan="4">這位學生還沒有做題紀錄</td></tr>'}</table></div>`;
 }
 async function assignNow(){
  const key=$("#tc").value,v=$("#tt").value;if(!v){$("#tm").textContent="請選擇派發對象（整個班級或單一學生）";return;}
@@ -523,10 +524,16 @@ function admin(){
  if(T.course)return courseView();
  if(!A.loaded){loadA();return `<p class="sub">載入中…</p>`;}
  if(A.err)return `<div class="card"><p class="sub">讀取失敗：${esc(A.err.message)}</p></div>`;
+ if(!T.loaded){loadT();return `<p class="sub">載入中…</p>`;}
+ if(A.pick){const u=A.users.find(x=>x.id==A.pick);
+  if(u&&u.role=="student"){const st=T.students.find(x=>x.id==u.id);if(st){T.detail=st.id;return studentDetail(st);}}
+  else if(u){const c=credOf(A.cred,u.id)||{},rn={teacher:"老師",admin:"管理員"};return `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px"><button class="btn ghost" onclick="A.pick=null;render()">← 返回列表</button>${stuPicker(u.id)}<button class="btn ghost" onclick="resetPw('${u.id}','${esc(u.name)}')">重設密碼</button>${u.id==me.id?"":`<button class="btn ghost" style="color:#b44" onclick="delUser('${u.id}','${esc(u.name)}')">🗑 刪除此帳號</button>`}</div><h2>${esc(u.name)}（${rn[u.role]||u.role}）</h2><div class="card"><p class="sub">帳號：<b>${esc(c.username||"—")}</b>｜密碼：<b>${esc(c.password||"—")}</b></p><p class="sub">老師與管理員沒有做題紀錄。</p></div>`;}
+  A.pick=null;}
+
  return `<h2>後台管理</h2><p class="sub">管理帳號身分與題庫。</p><div class="grid">
- <div class="card" style="grid-column:1/-1;overflow-x:auto"><h3>帳號與身分（${A.users.length}）</h3><table class="t"><tr><th>姓名</th><th>班級</th><th>帳號</th><th>密碼</th><th>身分</th><th></th></tr>${A.users.map(u=>`<tr><td>${esc(u.name)}</td><td>${esc(u.class_name||"—")}</td>${credCells(A.cred,u.id)}<td><select class="f" style="margin:0" onchange="setUserRole('${u.id}',this.value)">${["student","teacher","admin"].map(r=>`<option value="${r}" ${u.role==r?"selected":""}>${ROLES[r]}</option>`).join("")}</select></td><td><button class="btn ghost" onclick="resetPw('${u.id}','${esc(u.name)}')">重設密碼</button>${u.id==me.id?"":` <button class="btn ghost" style="color:#b44" onclick="delUser('${u.id}','${esc(u.name)}')">刪除</button>`}</td></tr>`).join("")}</table></div>
+ <div class="card" style="grid-column:1/-1;overflow-x:auto"><h3>帳號與身分（${A.users.length}）</h3><p class="sub" style="margin:0 0 8px">用選單挑選一個帳號，查看詳細資料與做題成果：</p><div style="margin-bottom:10px">${stuPicker("")}</div><table class="t"><tr><th>姓名</th><th>班級</th><th>帳號</th><th>密碼</th><th>身分</th><th></th></tr>${A.users.map(u=>`<tr><td><a href="#" onclick="pickUser(\'${u.id}\');return false" style="color:var(--pink-d);font-weight:600">${esc(u.name)}</a></td><td>${esc(u.class_name||"—")}</td>${credCells(A.cred,u.id)}<td><select class="f" style="margin:0" onchange="setUserRole('${u.id}',this.value)">${["student","teacher","admin"].map(r=>`<option value="${r}" ${u.role==r?"selected":""}>${ROLES[r]}</option>`).join("")}</select></td><td><button class="btn ghost" onclick="resetPw('${u.id}','${esc(u.name)}')">重設密碼</button>${u.id==me.id?"":` <button class="btn ghost" style="color:#b44" onclick="delUser('${u.id}','${esc(u.name)}')">刪除</button>`}</td></tr>`).join("")}</table></div>
  ${createCard("teacher","老師","at")}
- ${courseCard}
+ ${courseCardFn()}
  ${quickCard("a")}
  ${resetManyCard("a",A.users.filter(u=>u.role=="student"))}
  ${createCard("student","學生","as")}
